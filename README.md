@@ -25,15 +25,15 @@ A lightweight, zero-bloat hardware telemetry daemon and browser command console.
 
 The diagram below shows how OS hardware metrics flow through the Python collector, persistence layer, and alert engine to the browser HUD and external API clients:
 
-````mermaid
+```mermaid
 flowchart LR
     A["OS Kernel /proc, /sys & psutil"] --> B["SystemTelemetry - telemetry.py"]
     B --> C["Flask Daemon - app.py"]
     C --> D["TelemetryStore - pulse_hud.db"]
     C --> E["AlertEngine - alerts.py"]
     C -->|"GET /api/stats"| F["REST Clients / Postman"]
-    C -->|"SSE /api/stream 1Hz"| G["Tactical Browser HUD"]```
-
+    C -->|"SSE /api/stream 1Hz"| G["Tactical Browser HUD"]
+```
 ---
 
 ## Repository Structure

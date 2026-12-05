@@ -32,7 +32,7 @@ flowchart LR
     C --> D["TelemetryStore - pulse_hud.db"]
     C --> E["AlertEngine - alerts.py"]
     C -->|"GET /api/stats"| F["REST Clients / Postman"]
-    C -->|"SSE /api/stream 1Hz"| G["Tactical Browser HUD"]
+    C -->|"SSE /api/stream 1Hz"| G["Tactical Browser HUD"]```
 
 ---
 

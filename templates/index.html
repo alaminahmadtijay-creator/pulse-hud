@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PULSE HUD v3.0 // COMMAND TELEMETRY</title>
+  <style>
+    :root {
+      --bg: #06090e;
+      --panel: #0c121c;
+      --border: #1b2838;
+      --accent: #00f0ff;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --good: #10b981;
+      --text: #e2e8f0;
+      --muted: #64748b;
+    }
+    [data-theme="amber"] { --accent: #ffb000; }
+    [data-theme="matrix"] { --accent: #00ff66; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      background-image: radial-gradient(var(--border) 1px, transparent 1px);
+      background-size: 24px 24px;
+      color: var(--text);
+      font-family: 'JetBrains Mono', 'Fira Code', monospace;
+      padding: 1.15rem 1.15rem 4.25rem 1.15rem;
+      min-height: 100vh;
+    }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      background: var(--panel); border: 1px solid var(--border);
+      padding: 0.85rem 1.15rem; border-radius: 8px; margin-bottom: 1rem;
+      flex-wrap: wrap; gap: 0.8rem;
+    }
+    .brand { font-size: 1.1rem; font-weight: 800; letter-spacing: 2px; color: var(--accent); }
+    .controls { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    .btn {
+      background: #080c14; color: var(--text); border: 1px solid var(--border);
+      padding: 0.32rem 0.65rem; border-radius: 4px; font-family: inherit;
+      font-size: 0.72rem; cursor: pointer; transition: all 0.18s;
+    }
+    .btn:hover, .btn.active { border-color: var(--accent); color: var(--accent); }
+    .status-pill {
+      display: flex; align-items: center; gap: 0.45rem;
+      font-size: 0.72rem; color: var(--good);
+      background: rgba(16, 185, 129, 0.1);
+      padding: 0.32rem 0.7rem; border-radius: 999px;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+
+    .grid-4 {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 0.9rem; margin-bottom: 0.9rem;
+    }
+    .grid-2 {
+      display: grid; grid-template-columns: 1.35fr 1fr;
+      gap: 0.9rem; margin-bottom: 0.9rem;
+    }
+    @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 8px; padding: 1rem; position: relative; overflow: hidden;
+    }
+    .card::before {
+      content: ""; position: absolute; top: 0; left: 0;
+      width: 100%; height: 2px; background: var(--accent); opacity: 0.75;
+    }
+    .card-title {
+      font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1.4px;
+      color: var(--muted); margin-bottom: 0.55rem;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .metric-big { font-size: 1.85rem; font-weight: 700; margin-bottom: 0.25rem; }
+    .sub-metric { font-size: 0.76rem; color: var(--muted); }
+    .bar-bg { width: 100%; height: 6px; background: #162030; border-radius: 4px; overflow: hidden; margin: 0.55rem 0; }
+    .bar-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.3s ease; }
+    canvas { width: 100%; height: 55px; margin-top: 0.35rem; display: block; }
+    .cores-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.3rem; margin-top: 0.55rem; }
+    .core-box { background: #070b12; border: 1px solid var(--border); padding: 0.25rem; text-align: center; font-size: 0.66rem; border-radius: 4px; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.75rem; margin-top: 0.3rem; }
+    th { text-align: left; color: var(--muted); padding-bottom: 0.45rem; border-bottom: 1px solid var(--border); }
+    td { padding: 0.4rem 0; border-bottom: 1px solid rgba(27, 40, 56, 0.45); }
+    .kill-btn {
+      background: rgba(239, 68, 68, 0.12); color: var(--danger);
+      border: 1px solid rgba(239, 68, 68, 0.4); padding: 0.18rem 0.45rem;
+      border-radius: 4px; font-family: inherit; font-size: 0.66rem; cursor: pointer;
+    }
+    .kill-btn:hover { background: var(--danger); color: #fff; }
+
+    .iface-list { display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.4rem; font-size: 0.74rem; }
+    .iface-row {
+      display: flex; justify-content: space-between;
+      background: #070b12; border: 1px solid var(--border);
+      padding: 0.35rem 0.55rem; border-radius: 4px;
+    }
+
+    .log-box {
+      height: 160px; overflow-y: auto; font-size: 0.73rem;
+      background: #070b12; border: 1px solid var(--border);
+      border-radius: 6px; padding: 0.55rem; display: flex; flex-direction: column; gap: 0.3rem;
+    }
+    .log-entry { color: var(--muted); }
+    .log-entry.warn { color: var(--warn); }
+    .log-entry.danger { color: var(--danger); }
+    .log-entry.info { color: var(--accent); }
+
+    .cli-bar {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      background: #070b12; border-top: 1px solid var(--border);
+      padding: 0.6rem 1.15rem; display: flex; align-items: center; gap: 0.7rem; z-index: 100;
+    }
+    .cli-prompt { color: var(--accent); font-weight: 700; font-size: 0.82rem; }
+    .cli-input { flex: 1; background: transparent; border: none; outline: none; color: var(--text); font-family: inherit; font-size: 0.82rem; }
+
+    /* Boot Splash Overlay */
+    .boot-overlay {
+      position: fixed; inset: 0; z-index: 999;
+      background: rgba(5, 8, 13, 0.96);
+      backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center;
+      padding: 1.5rem;
+      transition: opacity 0.45s ease, visibility 0.45s ease;
+    }
+    .boot-overlay.hidden {
+      opacity: 0; visibility: hidden; pointer-events: none;
+    }
+    .boot-card {
+      max-width: 560px; width: 100%;
+      background: var(--panel); border: 1px solid var(--accent);
+      box-shadow: 0 0 35px rgba(0, 240, 255, 0.14);
+      border-radius: 10px; padding: 1.75rem;
+      position: relative; overflow: hidden;
+    }
+    .boot-card::before {
+      content: ""; position: absolute; top: 0; left: -100%;
+      width: 100%; height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      animation: scan 2.2s linear infinite;
+    }
+    @keyframes scan { 0% { left: -100%; } 100% { left: 100%; } }
+    .boot-tag {
+      font-size: 0.7rem; letter-spacing: 2px; color: var(--accent);
+      margin-bottom: 0.5rem; text-transform: uppercase;
+    }
+    .boot-title {
+      font-size: 1.65rem; font-weight: 800; letter-spacing: 1.5px;
+      color: var(--text); margin-bottom: 0.75rem;
+    }
+    .boot-title span { color: var(--accent); }
+    .boot-desc {
+      font-size: 0.85rem; line-height: 1.6; color: #94a3b8;
+      margin-bottom: 1.25rem;
+    }
+    .boot-steps {
+      font-size: 0.74rem; color: var(--muted);
+      display: flex; flex-direction: column; gap: 0.35rem;
+      margin-bottom: 1.35rem;
+    }
+    .boot-steps .ok { color: var(--good); }
+    .boot-progress-bg {
+      width: 100%; height: 4px; background: #162030;
+      border-radius: 999px; overflow: hidden; margin-bottom: 1.25rem;
+    }
+    .boot-progress-fill {
+      height: 100%; width: 0%; background: var(--accent);
+      transition: width 2.4s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .boot-footer {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.72rem; color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+    <!-- WELCOME SPLASH OVERLAY -->
+  <div class="boot-overlay" id="boot-overlay" role="dialog" aria-modal="true" aria-labelledby="boot-heading">
+    <div class="boot-card">
+      <div class="boot-tag">// SYSTEM DAEMON INITIALIZING</div>
+      <h1 class="boot-title" id="boot-heading">WELCOME TO <span>PULSE HUD</span></h1>
+      <p class="boot-desc">
+        Your real-time hardware telemetry &amp; tactical command console. Monitor CPU thermals,
+        memory &amp; swap, storage I/O, network sockets, historical SQLite trends, and active
+        processes—all streamed live over Server-Sent Events.
+      </p>
+      <div class="boot-steps">
+        <div><span class="ok">[OK]</span> Hardware sensor collector &amp; 1Hz SSE stream</div>
+        <div><span class="ok">[OK]</span> Rolling SQLite telemetry store &amp; alert engine</div>
+        <div><span class="ok">[OK]</span> Interactive process control &amp; CLI command bar</div>
+      </div>
+      <div class="boot-progress-bg">
+        <div class="boot-progress-fill" id="boot-progress"></div>
+      </div>
+      <div class="boot-footer">
+        <span>AUTO-LAUNCHING CONSOLE...</span>
+        <button class="btn active" id="enter-hud-btn" onclick="dismissBoot()">ENTER HUD &rarr;</button>
+      </div>
+    </div>
+  </div>
+
+  <header>
+    <div>
+      <div class="brand">// PULSE.HUD v3.0</div>
+      <div class="sub-metric" id="host-info">CONNECTING TO DAEMON...</div>
+    </div>
+    <div class="controls">
+      <button class="btn active" id="win-live" onclick="setWindow('live')">LIVE</button>
+      <button class="btn" id="win-15m" onclick="setWindow('15m')">15M DB</button>
+      <button class="btn" id="win-60m" onclick="setWindow('60m')">1H DB</button>
+      <button class="btn" onclick="setTheme('cyan')">CYAN</button>
+      <button class="btn" onclick="setTheme('amber')">AMBER</button>
+      <button class="btn" onclick="setTheme('matrix')">MATRIX</button>
+      <button class="btn" id="pause-btn" onclick="togglePause()">PAUSE</button>
+      <button class="btn" onclick="exportSnapshot()">EXPORT JSON</button>
+      <div class="status-pill">
+        <span class="dot" id="live-dot"></span>
+        <span id="stream-status">SQLITE + SSE @ 1Hz</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="grid-4">
+    <section class="card">
+      <div class="card-title"><span>CPU LOAD</span><span id="cpu-temp">-- °C</span></div>
+      <div class="metric-big" id="cpu-total">0.0%</div>
+      <div class="sub-metric" id="load-avg">LOAD: 0.00 / 0.00 / 0.00</div>
+      <div class="bar-bg"><div class="bar-fill" id="cpu-bar"></div></div>
+      <canvas id="cpu-chart" width="300" height="55"></canvas>
+      <div class="cores-grid" id="cores-grid"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-title"><span>MEMORY & SWAP</span><span id="mem-ratio">0 / 0 GB</span></div>
+      <div class="metric-big" id="mem-percent">0.0%</div>
+      <div class="sub-metric" id="swap-info">SWAP: 0.0%</div>
+      <div class="bar-bg"><div class="bar-fill" id="mem-bar"></div></div>
+      <canvas id="mem-chart" width="300" height="55"></canvas>
+    </section>
+
+    <section class="card">
+      <div class="card-title"><span>STORAGE & DISK I/O</span><span id="disk-ratio">0 / 0 GB</span></div>
+      <div class="metric-big" id="disk-percent">0.0%</div>
+      <div class="sub-metric" id="disk-io">R: 0.00 MB/s | W: 0.00 MB/s</div>
+      <div class="bar-bg"><div class="bar-fill" id="disk-bar"></div></div>
+      <div class="sub-metric" id="bat-info" style="margin-top:0.5rem;">POWER: --%</div>
+    </section>
+
+    <section class="card">
+      <div class="card-title"><span>NET & SOCKETS</span><span id="sock-count">0 SOCKS</span></div>
+      <div class="metric-big" id="net-rx">0.0 KB/s</div>
+      <div class="sub-metric" id="net-tx">TX: 0.0 KB/s</div>
+      <canvas id="net-chart" width="300" height="55"></canvas>
+      <div class="iface-list" id="iface-list"></div>
+    </section>
+  </main>
+
+  <section class="grid-2">
+    <div class="card">
+      <div class="card-title"><span>ACTIVE RESOURCE HOGS (TOP 5)</span><span>SIGTERM</span></div>
+      <table>
+        <thead><tr><th>PID</th><th>PROCESS</th><th>CPU %</th><th>RAM %</th><th>ACTION</th></tr></thead>
+        <tbody id="proc-table"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>ALERT & COMMAND LOG</span><button class="btn" onclick="clearLogs()">CLEAR</button></div>
+      <div class="log-box" id="log-box">
+        <div class="log-entry info">[v3.0] SQLite persistence + Alert Engine active. Type 'help' below.</div>
+      </div>
+    </div>
+  </section>
+
+  <div class="cli-bar">
+    <span class="cli-prompt">PULSE &gt;</span>
+    <input type="text" id="cli-input" class="cli-input" placeholder="Commands: help | window live|15m|60m | theme cyan|amber|matrix | pause | resume | kill <pid> | export" />
+  </div>
+
+  <script>
+    const history = { cpu: [], mem: [], net: [] };
+    const MAX_POINTS = 45;
+    let mode = 'live';
+    let isPaused = false;
+    let latestSnapshot = null;
+    let bootTimer = null;
+
+    function dismissBoot() {
+      clearTimeout(bootTimer);
+      document.getElementById('boot-overlay').classList.add('hidden');
+    }
+
+    function showBoot() {
+      const overlay = document.getElementById('boot-overlay');
+      const bar = document.getElementById('boot-progress');
+      bar.style.transition = 'none';
+      bar.style.width = '0%';
+      overlay.classList.remove('hidden');
+
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          bar.style.transition = 'width 2.4s cubic-bezier(0.22, 1, 0.36, 1)';
+          bar.style.width = '100%';
+        });
+      });
+
+      clearTimeout(bootTimer);
+      bootTimer = setTimeout(dismissBoot, 2700);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') dismissBoot();
+    });
+
+    window.addEventListener('DOMContentLoaded', showBoot);
+
+    function logEvent(msg, level = '') {
+      const box = document.getElementById('log-box');
+      const ts = new Date().toLocaleTimeString();
+      const div = document.createElement('div');
+      div.className = `log-entry ${level}`;
+      div.textContent = `[${ts}] ${msg}`;
+      box.prepend(div);
+      while (box.children.length > 50) box.removeChild(box.lastChild);
+    }
+
+    function clearLogs() { document.getElementById('log-box').innerHTML = ''; }
+
+    function setTheme(name) {
+      if (name === 'cyan') document.documentElement.removeAttribute('data-theme');
+      else document.documentElement.setAttribute('data-theme', name);
+      logEvent(`Theme set to ${name.toUpperCase()}`, 'info');
+    }
+
+    async function setWindow(nextMode) {
+      mode = nextMode;
+      ['live', '15m', '60m'].forEach(m => {
+        document.getElementById(`win-${m}`).classList.toggle('active', m === mode);
+      });
+      if (mode === 'live') {
+        logEvent('Switched charts to 1Hz LIVE buffer.', 'info');
+        return;
+      }
+      const mins = mode === '15m' ? 15 : 60;
+      try {
+        const res = await fetch(`/api/history?minutes=${mins}`);
+        const data = await res.json();
+        const samples = data.samples || [];
+        history.cpu = samples.map(s => s.cpu_pct).slice(-MAX_POINTS);
+        history.mem = samples.map(s => s.mem_pct).slice(-MAX_POINTS);
+        history.net = samples.map(s => s.rx_kbps + s.tx_kbps).slice(-MAX_POINTS);
+        renderCharts();
+        logEvent(`Loaded ${samples.length} historical SQLite samples (${mode}).`, 'info');
+      } catch (e) {
+        logEvent('Failed to load SQLite history.', 'danger');
+      }
+    }
+
+    function togglePause() {
+      isPaused = !isPaused;
+      document.getElementById('pause-btn').textContent = isPaused ? 'RESUME' : 'PAUSE';
+      document.getElementById('stream-status').textContent = isPaused ? 'PAUSED' : 'SQLITE + SSE @ 1Hz';
+      document.getElementById('live-dot').style.background = isPaused ? 'var(--warn)' : 'var(--good)';
+    }
+
+    function exportSnapshot() {
+      if (!latestSnapshot) return;
+      const blob = new Blob([JSON.stringify(latestSnapshot, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `pulse-hud-v3-${Date.now()}.json`;
+      a.click();
+      logEvent('Exported diagnostic JSON snapshot.', 'info');
+    }
+
+    async function killProcess(pid) {
+      try {
+        const res = await fetch(`/api/kill/${pid}`, { method: 'POST' });
+        const data = await res.json();
+        logEvent(data.ok ? data.message : `KILL FAILED: ${data.error}`, data.ok ? 'warn' : 'danger');
+      } catch {
+        logEvent(`Error contacting daemon to kill PID ${pid}`, 'danger');
+      }
+    }
+
+    document.getElementById('cli-input').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      const raw = e.target.value.trim();
+      e.target.value = '';
+      if (!raw) return;
+      const [cmd, arg] = raw.toLowerCase().split(/\s+/);
+      if (cmd === 'help') logEvent('Commands: window [live|15m|60m], theme [cyan|amber|matrix], pause, resume, kill <pid>, export, clear, intro', 'info');
+      else if (cmd === 'window' && ['live', '15m', '60m'].includes(arg)) setWindow(arg);
+      else if (cmd === 'theme' && ['cyan', 'amber', 'matrix'].includes(arg)) setTheme(arg);
+      else if (cmd === 'pause' && !isPaused) togglePause();
+      else if (cmd === 'resume' && isPaused) togglePause();
+      else if (cmd === 'kill' && arg) killProcess(parseInt(arg, 10));
+      else if (cmd === 'export') exportSnapshot();
+      else if (cmd === 'clear') clearLogs();
+      else if (cmd === 'intro') showBoot();
+      else logEvent(`Unknown command: '${raw}'`, 'warn');
+    });
+
+    function pushHistory(arr, val) {
+      arr.push(val);
+      if (arr.length > MAX_POINTS) arr.shift();
+    }
+
+    function drawSparkline(canvasId, data, color, maxVal = 100) {
+      const canvas = document.getElementById(canvasId);
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      if (data.length < 2) return;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      data.forEach((v, i) => {
+        const x = (i / (MAX_POINTS - 1)) * w;
+        const y = h - (Math.min(v, maxVal) / maxVal) * (h - 6) - 3;
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+
+    function renderCharts() {
+      drawSparkline('cpu-chart', history.cpu, '#00f0ff', 100);
+      drawSparkline('mem-chart', history.mem, '#10b981', 100);
+      drawSparkline('net-chart', history.net, '#f59e0b', Math.max(100, ...history.net));
+    }
+
+    function statusColor(pct) {
+      return pct >= 85 ? 'var(--danger)' : (pct >= 65 ? 'var(--warn)' : 'var(--accent)');
+    }
+
+    const evtSource = new EventSource('/api/stream');
+    evtSource.onmessage = (event) => {
+      if (isPaused) return;
+      const { snapshot: d, alerts = [] } = JSON.parse(event.data);
+      latestSnapshot = d;
+
+      alerts.forEach(a => logEvent(`${a.rule}: ${a.message}`, 'danger'));
+
+      document.getElementById('host-info').textContent =
+        `${d.host.node} // ${d.host.os} (${d.host.arch}) // UP: ${d.host.uptime}`;
+
+      document.getElementById('cpu-total').textContent = `${d.cpu.total_percent.toFixed(1)}%`;
+      document.getElementById('cpu-temp').textContent = d.cpu.temp_c ? `${d.cpu.temp_c}°C` : 'N/A';
+      document.getElementById('load-avg').textContent = `LOAD: ${d.host.load_avg.join(' / ')}`;
+      const cpuBar = document.getElementById('cpu-bar');
+      cpuBar.style.width = `${d.cpu.total_percent}%`;
+      cpuBar.style.background = statusColor(d.cpu.total_percent);
+
+      document.getElementById('cores-grid').innerHTML = d.cpu.cores
+        .map((c, i) => `<div class="core-box">C${i}:${c.toFixed(0)}%</div>`).join('');
+
+      document.getElementById('mem-percent').textContent = `${d.memory.percent.toFixed(1)}%`;
+      document.getElementById('mem-ratio').textContent = `${d.memory.used_gb} / ${d.memory.total_gb} GB`;
+      document.getElementById('swap-info').textContent = `SWAP: ${d.memory.swap_percent}%`;
+      const memBar = document.getElementById('mem-bar');
+      memBar.style.width = `${d.memory.percent}%`;
+      memBar.style.background = statusColor(d.memory.percent);
+
+      document.getElementById('disk-percent').textContent = `${d.disk.percent.toFixed(1)}%`;
+      document.getElementById('disk-ratio').textContent = `${d.disk.used_gb} / ${d.disk.total_gb} GB`;
+      document.getElementById('disk-io').textContent = `R: ${d.disk.read_mb_s.toFixed(2)} MB/s | W: ${d.disk.write_mb_s.toFixed(2)} MB/s`;
+      const diskBar = document.getElementById('disk-bar');
+      diskBar.style.width = `${d.disk.percent}%`;
+      diskBar.style.background = statusColor(d.disk.percent);
+
+      document.getElementById('bat-info').textContent =
+        `POWER: ${d.battery.percent}% (${d.battery.plugged ? 'AC' : 'BAT'})`;
+
+      document.getElementById('net-rx').textContent = `${d.network.rx_kbps.toFixed(1)} KB/s`;
+      document.getElementById('net-tx').textContent = `TX: ${d.network.tx_kbps.toFixed(1)} KB/s`;
+      document.getElementById('sock-count').textContent =
+        `${d.network.sockets.established} EST / ${d.network.sockets.listening} LST`;
+
+      document.getElementById('iface-list').innerHTML = (d.network.interfaces || [])
+        .map(n => `<div class="iface-row"><span>${n.iface}</span><span>${n.ipv4}</span></div>`).join('');
+
+      document.getElementById('proc-table').innerHTML = d.processes.map(p => `
+        <tr>
+          <td>${p.pid}</td>
+          <td>${p.name}</td>
+          <td>${p.cpu.toFixed(1)}%</td>
+          <td>${p.mem.toFixed(1)}%</td>
+          <td><button class="kill-btn" onclick="killProcess(${p.pid})">KILL</button></td>
+        </tr>
+      `).join('');
+
+      if (mode === 'live') {
+        pushHistory(history.cpu, d.cpu.total_percent);
+        pushHistory(history.mem, d.memory.percent);
+        pushHistory(history.net, d.network.rx_kbps + d.network.tx_kbps);
+        renderCharts();
+      }
+    };
+  </script>
+</body>
+</html>
